@@ -143,4 +143,21 @@ equal(St.streak(wk,'2026-11-15',2),2,'A week with one training ends the streak')
 equal(St.streak([...wk.slice(0,4),{from:'2026-11-09',n:1}],'2026-11-11',2),1,'An unfinished current week below the minimum does not break the streak');
 equal(St.streak([{from:'2026-11-09',n:0}],'2026-11-11',2),0,'No full weeks yet');
 
+// Weekly numbers for the cards: a week answers from four entries, otherwise the last full week does.
+const wm=St.weeklyMeans([['2026-11-02',80],['2026-11-04',80.1],['2026-11-09',79],['2026-11-10',79.2],['2026-11-11',79.1],['2026-11-16',78.5],['2026-11-17',null]],'2026-11-16');
+equal(wm,[{from:'2026-11-02',n:2,avg:80.05},{from:'2026-11-09',n:3,avg:79.1},{from:'2026-11-16',n:1,avg:78.5}],'Means per Monday week; a gap is not a zero');
+equal(St.weeklyMeans([['2026-11-09',79],['2026-11-12',78]],'2026-11-10').length,1,'Days after today are left out');
+const wkA=[{from:'2026-11-02',n:7,avg:80},{from:'2026-11-09',n:6,avg:79.2},{from:'2026-11-16',n:2,avg:78.9}];
+const pk=St.weekPick(wkA,'2026-11-17',4);
+equal([pk.week.from,pk.prev.from,pk.current,pk.part.n],['2026-11-09','2026-11-02',false,2],'Two entries this week: last week answers, this week is a part');
+const pk4=St.weekPick([...wkA.slice(0,2),{from:'2026-11-16',n:4,avg:78.6}],'2026-11-19',4);
+equal([pk4.week.from,pk4.prev.from,pk4.current,pk4.part],['2026-11-16','2026-11-09',true,null],'Four entries: the running week answers');
+equal(St.weekPick([],'2026-11-19',4).week,null,'No data, no week');
+const chs=St.weekChanges([{from:'2026-10-26',n:5,avg:81},{from:'2026-11-02',n:7,avg:80.4},{from:'2026-11-09',n:3,avg:80},{from:'2026-11-16',n:5,avg:79.1},{from:'2026-11-23',n:4,avg:78.16}],{from:'2026-11-09',perWeek:1,band:[-0.3,0.2]},'2026-11-26');
+equal(chs.map(c=>[c.from,c.change,c.state,c.current]),[['2026-11-02',-0.6,null,false],['2026-11-23',-0.9,'inside',true]],'Thin or broken pairs are skipped; weeks before the goal have no verdict');
+equal(chs[1].zone,[-1.3,-0.8],'Pace 1 gives the zone −1,3…−0,8');
+const same=[['2026-11-02',80],['2026-11-03',80.1],['2026-11-04',79.9],['2026-11-05',80],['2026-11-09',79.16],['2026-11-10',79.2],['2026-11-11',79.1],['2026-11-12',79.17]],g05={perWeek:0.5,band:[-0.3,0.2]};
+const last=St.weekChanges(St.weeklyMeans(same,'2026-11-15'),g05,'2026-11-15').pop(),card=St.weekChange(same,'2026-11-15',g05);
+equal([last.change,last.state],[card.shown,card.state],'The last bar and the card show one number and one verdict');
+
 console.log(`PASS: ${checks} stats checks: weekly weight plan and corridors, averages, trend, 1RM, tonnage, day status, goals, chart output.`);

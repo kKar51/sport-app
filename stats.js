@@ -142,6 +142,34 @@
     for(;i>=0;i--){ if(weeks[i].n>=min) k++; else break; }
     return k;
   }
+  // Mean of every Monday–Sunday week with entries, oldest first. Rounded like weekChange, so card and chart agree.
+  function weeklyMeans(series,today){
+    var by={},t=today?dayNum(today):Infinity;
+    series.forEach(function(p){ var d=dayNum(p[0]); if(d==null||d>t||!num(p[1])) return; var m=weekStart(p[0]); (by[m]=by[m]||[]).push(p[1]); });
+    return Object.keys(by).sort().map(function(m){ return {from:m,n:by[m].length,avg:round(mean(by[m]),2)}; });
+  }
+  // The week that answers on a card: this week once it has `min` entries, otherwise last week.
+  // A thin running week is returned as `part` and shown on its own line ("2 из 4"), never mixed in.
+  function weekPick(weeks,today,min){
+    var mon=weekStart(today),find=function(m){ for(var i=0;i<weeks.length;i++) if(weeks[i].from===m) return weeks[i]; return null; },cur=find(mon);
+    if(cur&&cur.n>=min) return {week:cur,prev:find(addDays(mon,-7)),current:true,part:null};
+    return {week:find(addDays(mon,-7)),prev:find(addDays(mon,-14)),current:false,part:cur};
+  }
+  // Week-to-week change of the mean for neighbouring weeks with `min` weigh-ins each. The goal zone applies
+  // from goal.from on: earlier weeks had no such goal, so they get no zone and no verdict.
+  function weekChanges(weeks,goal,today,min){
+    var out=[],mon=weekStart(today),m=min||4,band=goal&&Array.isArray(goal.band)&&num(goal.band[0])&&num(goal.band[1])?goal.band:[-0.3,0.2];
+    for(var i=1;i<weeks.length;i++){
+      var a=weeks[i-1],b=weeks[i]; if(a.n<m||b.n<m||addDays(a.from,7)!==b.from) continue;
+      var v=round(round(b.avg-a.avg,2),1),zone=null,state=null;
+      if(goal&&num(goal.perWeek)&&(!goal.from||b.from>=weekStart(goal.from))){
+        zone=[round(-goal.perWeek+band[0],2),round(-goal.perWeek+band[1],2)];
+        state=v<zone[0]-1e-9?'faster':v>zone[1]+1e-9?'slower':'inside';
+      }
+      out.push({from:b.from,avg:b.avg,change:v,zone:zone,state:state,current:b.from===mon});
+    }
+    return out;
+  }
 
   /* ---------- training ---------- */
   // Working sets only: a weighted set lighter than 70 % of the session's top weight is a warm-up.
@@ -388,7 +416,7 @@
     return '<svg class="st-chart" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Талия к росту '+ru(o.value,2)+', цель ниже '+ru(o.good,2)+'">'+g+'</svg>';
   }
 
-  return {gauge:gauge,dayNum:dayNum,addDays:addDays,weekStart:weekStart,weekChange:weekChange,streak:streak,weightPlan:weightPlan,weeklyAverages:weeklyAverages,trend:trend,
+  return {gauge:gauge,dayNum:dayNum,addDays:addDays,weekStart:weekStart,weekChange:weekChange,streak:streak,weeklyMeans:weeklyMeans,weekPick:weekPick,weekChanges:weekChanges,weightPlan:weightPlan,weeklyAverages:weeklyAverages,trend:trend,
     localFit:localFit,trendLine:trendLine,pace:pace,forecast:forecast,adaptiveWeeks:adaptiveWeeks,weightAdvice:weightAdvice,
     workingSets:workingSets,muscleSets:muscleSets,workingTonnage:workingTonnage,logFit:logFit,strengthIndex:strengthIndex,
     liftChart:liftChart,muscleChart:muscleChart,typeVolume:typeVolume,indexChart:indexChart,

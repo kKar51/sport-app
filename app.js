@@ -925,7 +925,7 @@ function renderFood(){
   return h;
 }
 function cut(s,n){ s=String(s||''); return s.length>n?s.slice(0,n-1)+'…':s; }
-function paintMeters(){ Array.prototype.forEach.call(view.querySelectorAll('.meter-track i[data-w]'),function(el){ el.style.width=el.getAttribute('data-w')+'%'; }); }
+function paintMeters(){ Array.prototype.forEach.call(view.querySelectorAll('.pair-b em[data-l]'),function(el){ el.style.left=el.getAttribute('data-l')+'%'; }); Array.prototype.forEach.call(view.querySelectorAll('.meter-track i[data-w],.pair-b i[data-w]'),function(el){ el.style.width=el.getAttribute('data-w')+'%'; }); }
 // Stagger index for the entry animation; the page's CSP forbids inline style attributes, so it is set through CSSOM.
 function paintStagger(root){ Array.prototype.forEach.call((root||view).querySelectorAll('[data-i]'),function(el){ el.style.setProperty('--i',el.getAttribute('data-i')); }); }
 function foodCompleteness(tot){ return (tot.unknown||tot.unknownP)?'Итог неполный · без калорий: '+tot.unknown+' · без белка: '+tot.unknownP:'Сумма внесённых значений. Неотмеченные приёмы пищи не учтены.'; }
@@ -1034,7 +1034,7 @@ function progressStats(model){
 }
 function progressDetails(model){
   var date=S.progress.selected,point=model.points.filter(function(p){return p.date===date;})[0],info=PROGRESS_INFO[model.kind];
-  if(!point) return '<p class="small muted" id="progress-detail">Нажми на график или выбери дату ниже.</p>';
+  if(!point) return '<p class="small muted" id="progress-detail">Веди пальцем по графику или выбери дату ниже.</p>';
   return '<section id="progress-detail" class="progress-detail" aria-live="polite"><b>'+esc(fmtDateI.format(parseYmd(point.date)))+'</b><p>'+(point.value==null?'Нет данных':esc(progressNumber(point.value,model.kind)+(model.kind==='sleep'?'':' '+info.unit)))+(point.partial?' · день ещё не завершён':'')+'</p>'+(point.value!=null?'<p class="small muted">'+esc(point.source||'Вручную')+'</p>':'')+'<button type="button" class="text-button" data-act="progress-edit" data-date="'+point.date+'">'+(point.value==null?'Добавить запись':'Изменить запись')+'</button></section>';
 }
 function progressDateList(model,rows){
@@ -1073,7 +1073,7 @@ function strengthModel(){
 }
 function strengthDetails(state){
   var date=S.strengthSelected,row=state.rows[date];
-  if(!date)return '<p class="small muted" id="progress-detail">Нажми на точку, чтобы посмотреть подход и открыть тренировку.</p>';
+  if(!date)return '<p class="small muted" id="progress-detail">Веди пальцем по графику — покажу подход и тренировку.</p>';
   return '<section id="progress-detail" class="progress-detail" aria-live="polite"><b>'+esc(fmtDateI.format(parseYmd(date)))+'</b><p>'+esc(row?setTxt(state.ex,row):'Записи по этому упражнению нет')+'</p><button type="button" class="text-button" data-act="progress-edit" data-date="'+date+'">Открыть тренировку</button></section>';
 }
 function renderStrengthProgress(){
@@ -1315,39 +1315,108 @@ function sleepWeek(){ var today=todayStr(),mon=monday(today),v=[],pv=[]; for(var
   return {avg:a(v),n:v.length,prev:a(pv)}; }
 function stepsWeek(){ var today=todayStr(),mon=monday(today),v=[]; for(var i=0;i<7;i++){ var d=addDays(mon,i); if(d<today&&bodyGet(d,'steps')!=null) v.push(bodyGet(d,'steps')); } if(!v.length){ for(var j=1;j<=7;j++){ var q=addDays(today,-j); if(bodyGet(q,'steps')!=null) v.push(bodyGet(q,'steps')); } } return v.length?v.reduce(function(s,y){return s+y;},0)/v.length:null; }
 function hm(h){ var m=Math.round(h*60); return Math.floor(m/60)+' ч '+pad(m%60)+' мин'; }
+/* Progress v22 «Неделя к неделе» (decided 25.11.2026): cards answer with weekly numbers; a week answers from four
+   entries, otherwise last week does and the running week gets its own line. Charts in the sheets follow the finger. */
+function hmS(h){ var m=Math.round(h*60); return Math.floor(m/60)+':'+pad(m%60); }
+function cardW(){ return Math.max(240,progressWidth()-34); }
+function sheetW(){ return Math.max(240,Math.min(window.innerWidth||375,600)-32); }
+function pgCard(kind,label,head,body){
+  return '<button type="button" class="pg-card glass" data-act="sheet-open" data-sheet="'+kind+'"><span class="chev" aria-hidden="true">'+uiIcon('right')+'</span><span class="pg-lbl">'+label+'</span>'+(head?'<span class="pg-ans">'+head+'</span>':'')+body+'</button>';
+}
+function weightData(){
+  var p=P(),goal=(p.goals||{}).weight,today=todayStr(),series=bodySeries('weights').filter(function(x){return x[0]<=today;});
+  var weeks=SportStats.weeklyMeans(series,today),c=weightWeek(),base=c.fallback?c.avg:c.prevAvg;
+  // This week's goal zone hangs off the last full week's mean.
+  return {goal:goal,today:today,series:series,weeks:weeks,c:c,changes:SportStats.weekChanges(weeks,goal,today),zone:base!=null&&c.zone?{lo:base+c.zone[0],hi:base+c.zone[1]}:null};
+}
+function weightHead(c){ return c.shown!=null?esc(signed(c.shown,'кг'))+(c.fallback?' за прошлую неделю':' за неделю')+(c.state?' <span class="'+(c.state==='inside'?'good':'warn')+'">· '+esc(weightState(c))+'</span>':''):c.n+' из 4 замеров'; }
+// Skill goal (program.json goals.skill): per line the first session of the cycle against the last one.
+function bestRow(rows,kg){ var b=null; rows.forEach(function(r){ var w=r.w||0,bw=b?(b.w||0):0; if(!b||(kg?w>bw||(w===bw&&r.r>b.r):r.r>b.r||(r.r===b.r&&w>bw))) b=r; }); return b; }
+function bestCmp(a,b,kg){ var aw=a.w||0,bw=b.w||0; return kg?(aw!==bw?aw-bw:a.r-b.r):(a.r!==b.r?a.r-b.r:aw-bw); }
+function bestTxt(r,kg){ return kg?fmtN(r.w||0)+'×'+r.r:(r.w?'+'+fmtN(r.w)+'×':'')+r.r; }
+function skillLines(){
+  var p=P(),cfg=(p.goals||{}).skill,today=todayStr(),rows=[]; if(!cfg||!cfg.rows) return null;
+  cfg.rows.forEach(function(r){
+    var ids=r.ids||[r.id],hist=[],seen={};
+    sortedDates(false).forEach(function(d){ var w=S.workouts[d]; if(d<p.start||d>today||!w||!w.sets) return; ids.forEach(function(id){ var rs=filled(w.sets[id]); if(rs.length){ hist.push({d:d,id:id,rows:rs}); seen[id]=1; } }); });
+    if(!hist.length) return;
+    var ex=findEx(hist[hist.length-1].id)||{},kg=!ex.noWeight&&!ex.bw,heavy=!ex.noWeight,many=Object.keys(seen).length>1;
+    // `steps` in the config marks a harder variant logged under the same id (pike on the floor → feet on a bench).
+    var notes=r.steps||{},nd=Object.keys(notes).sort(),noteAt=function(d){ var n=null; nd.forEach(function(k){ if(k<=d) n=notes[k]; }); return n; };
+    // A new ladder step or added weight is a harder exercise, not a drop: it is labelled, never shown as a fall.
+    hist.forEach(function(x,i){
+      var e=findEx(x.id),pv=hist[i-1]; x.note=noteAt(x.d); if(many&&e) x.name=e.name; else if(x.note) x.name=x.note;
+      if(!pv) return;
+      if(x.id!==pv.id) x.step=ids.indexOf(x.id)>ids.indexOf(pv.id)?'ступень ↑':'ступень ↓';
+      else if(x.note!==pv.note) x.step='ступень ↑';
+      else if(heavy&&!kg){ var wa=bestRow(pv.rows,true).w||0,wb=bestRow(x.rows,true).w||0; if(wa!==wb) x.step=wb?'+'+fmtN(wb)+' кг':'без веса'; }
+    });
+    rows.push({label:r.label||ex.name||ids[0],goal:r.goal||null,ids:ids,hist:hist,kg:kg,heavy:heavy,unit:ex.repsUnit==='с'?'с':kg?'кг':'повт.'});
+  });
+  return {cfg:cfg,rows:rows};
+}
+function trainingItems(weeks,k,gymMin){
+  var by={},cur=monday(todayStr()),out=[]; weeks.forEach(function(w){ by[w.from]=w; });
+  for(var i=k-1;i>=0;i--){ var mon=addDays(cur,-7*i),w=by[mon]||{n:0,run:0},now=mon===cur;
+    out.push({lab:now?'эта':SportCharts.dm(mon),top:w.n?String(w.n):'',parts:[{v:w.n,cls:w.n>=gymMin?'good'+(now?' soft':''):'mut'},{v:w.run,cls:'run'}],
+      read:SportCharts.span(mon)+' · <b>'+w.n+' '+plural(w.n,'тренировка','тренировки','тренировок')+'</b>'+(w.run?' · бег '+w.run:'')}); }
+  return out;
+}
+function trainingMax(items){ return Math.max(5,Math.max.apply(null,items.map(function(b){ return b.parts[0].v+b.parts[1].v; }))+1); }
+// Sleep counts tonight's night; steps of today are not a full day yet.
+function recData(kind){ var today=todayStr(),ser=bodySeries(kind).filter(function(x){ return kind==='steps'?x[0]<today:x[0]<=today; }),weeks=SportStats.weeklyMeans(ser,today); return {series:ser,weeks:weeks,pick:SportStats.weekPick(weeks,today,4)}; }
+function recHead(kind,avg,goal){
+  if(avg==null) return kind==='sleep'?'Сон':'Шаги';
+  var ok=avg>=goal; return (kind==='sleep'?'Сон '+hm(avg):'Шаги '+thousands(Math.round(avg/100)*100))+' <span class="'+(ok?'good':'warn')+'">· '+(ok?'в цели':'ниже цели'+(kind==='sleep'?' '+fmtN(goal)+' ч':''))+'</span>';
+}
+function pairRow(t,v,max,goal,fmt,cls){ return '<span class="pair-t">'+esc(t)+'</span><span class="pair-b"><i class="'+cls+'" data-w="'+Math.min(100,v/max*100).toFixed(1)+'"></i>'+(goal?'<em data-l="'+Math.min(100,goal/max*100).toFixed(1)+'"></em>':'')+'</span><span class="pair-v">'+esc(fmt(v))+'</span>'; }
+function recPair(kind,goal){
+  var d=recData(kind),pk=d.pick,fmt=kind==='sleep'?hmS:function(v){ return thousands(Math.round(v/100)*100); };
+  if(!pk.week) return {html:'',part:pk.part};
+  var vals=[pk.week.avg].concat(pk.prev?[pk.prev.avg]:[]),max=Math.max(goal*(kind==='sleep'?1.15:1.5),Math.max.apply(null,vals))*1.05;
+  return {html:'<span class="pg-sub">'+recHead(kind,pk.week.avg,goal)+'</span><span class="pair">'+pairRow(SportCharts.span(pk.week.from),pk.week.avg,max,goal,fmt,'')+(pk.prev?pairRow(SportCharts.span(pk.prev.from),pk.prev.avg,max,goal,fmt,'prev'):'')+'</span>',part:pk.part};
+}
 function renderStats(){
-  var p=P(),g=(p.goals||{}).week||{},series=bodySeries('weights').filter(function(x){return x[0]<=todayStr();}),c=weightWeek(),weeks=trainingWeeks(),cw=weeks[weeks.length-1]||{n:0,run:0};
-  var minGym=g.gymMin||2,str=SportStats.streak(weeks,todayStr(),minGym),ready=readySlots(),ok=ready.filter(function(r){return r.ok;});
-  var sinceM=SportProgress.build('weights',series,{today:todayStr(),period:'all'}).sinceStart;
-  var sl=sleepWeek(),st=stepsWeek(),sleepGoal=g.sleep||7,stepsGoal=g.steps||8000;
+  var p=P(),g=(p.goals||{}).week||{},today=todayStr(),weeks=trainingWeeks(),cw=weeks[weeks.length-1]||{n:0,run:0};
+  var minGym=g.gymMin||2,str=SportStats.streak(weeks,today,minGym),ready=readySlots(),ok=ready.filter(function(r){return r.ok;});
+  var wd=weightData(),c=wd.c,sinceM=SportProgress.build('weights',wd.series,{today:today,period:'all'}).sinceStart;
   var h='<div class="ses-head"><h2>Прогресс</h2></div>';
-  var avgTxt=c.avg!=null?fmtN(Math.round(c.avg*10)/10):'—';
+  // Weight: the line of weekly means (chosen 26.11 over bars); the weekly bars live in the sheet.
   var wFoot=[c.fallback?'эта неделя: '+c.curN+' из 4 замеров':'',sinceM!=null?signed(sinceM,'кг')+' всего':''].filter(Boolean).join(' · ');
-  h+=card('weight','Вес',c.shown!=null?signed(c.shown,'кг')+(c.fallback?' за прошлую неделю':' за неделю'):c.n+' из 4 замеров',c.state==='inside'?'good':'warn',weightState(c),avgTxt,'кг',weekWeightSpark(series),esc(wFoot));
+  h+=pgCard('weight','Вес',weightHead(c),(c.avg!=null?'<span class="pg-hero">'+fmtN(Math.round(c.avg*10)/10)+'<small>кг · '+SportCharts.span(c.from)+'</small></span>':'')+
+    SportCharts.weightLine({card:true,width:cardW(),h:150,series:wd.series,weeks:wd.weeks,today:today,from:addDays(monday(today),-28),zone:wd.zone,area:true,marks:cycleMarks()})+(wFoot?'<span class="pg-foot">'+esc(wFoot)+'</span>':''));
+  var sk=skillLines();
+  if(sk&&sk.rows.length){
+    var since=sk.rows.reduce(function(m,r){ return !m||r.hist[0].d<m?r.hist[0].d:m; },null);
+    h+=pgCard('skill',esc(sk.cfg.title||'Навык')+' · с '+SportCharts.dm(since),'','<span class="cmp">'+sk.rows.map(function(r){
+      // Added weight counts first for weighted and bodyweight-plus-weight lines: +10 × 8 beats 12 × bodyweight.
+      var a=r.hist[0],b=r.hist[r.hist.length-1],ba=bestRow(a.rows,r.heavy),bb=bestRow(b.rows,r.heavy),d=bestCmp(bb,ba,r.heavy),one=r.hist.length===1;
+      var up=a.id!==b.id?r.ids.indexOf(b.id)>r.ids.indexOf(a.id):a.note!==b.note?true:null,now=bestTxt(bb,r.kg);
+      var mark=one?'<span class="cmp-eq">новое</span>':up!==null?'<span class="cmp-step">'+(up?'ступень ↑':'ступень ↓')+'</span>':d>0?'<span class="cmp-up">▲</span>':d<0?'<span class="cmp-eq">↓</span>':'<span class="cmp-eq">=</span>';
+      return '<span class="cmp-r"><span>'+esc(r.label)+'</span><span class="cmp-was">'+(one?'':esc(bestTxt(ba,r.kg))+' →')+'</span><span class="cmp-now">'+esc(now)+(now.indexOf('×')<0?' '+r.unit:'')+' '+mark+'</span></span>'; }).join('')+'</span>');
+  }
   var names=ok.slice(0,3).map(function(r,i){ var n=r.ex.name.replace(/\s*\(.+\)/,'').split(/[ ,]/)[0]; return i?n.toLowerCase():n; }).join(', ');
   var lift=liftRows()[0],lastL=lift&&lift.points[lift.points.length-1];
   h+=card('strength','Сила и навыки',ok.length?ok.length+' '+plural(ok.length,'упражнение готово','упражнения готовы','упражнений готовы')+' к ступени ↑':'Растём по лесенкам','','',String(ok.length),'из '+ready.length,ladderBar(ok.length,Math.max(ready.length,1)),esc(names?names+(ok.length>3?' и ещё '+(ok.length-3):''):'')+(lastL?esc((names?' · ':'')+lift.ex.name.split(' ')[0].toLowerCase()+' '+setTxt(lift.ex,lastL.row)):''));
-  h+=card('reg','Регулярность','На этой неделе '+cw.n+' из '+(g.gym||3),'','',String(str),plural(str,'неделя','недели','недель')+' подряд',weeksDots(weeks),'бег '+cw.run+' на этой неделе');
-  var bars=[]; for(var j=6;j>=0;j--){ var dd=addDays(todayStr(),-j); bars.push([dd,bodyGet(dd,'sleep')]); }
-  h+=card('rec','Сон и шаги',sl.fallback?'Сон за прошлую неделю':'Сон',sl.avg!=null&&sl.avg>=sleepGoal?'good':'warn',sl.avg==null?'':sl.avg>=sleepGoal?'в цели':'ниже цели '+sleepGoal+' ч',sl.avg!=null?Math.floor(sl.avg)+':'+pad(Math.round(sl.avg%1*60)):'—','в среднем',SportStats.barChart({width:170,data:bars,goal:sleepGoal,ticks:[],label:'Сон за 7 ночей'}),st!=null?'Шаги <span class="'+(st>=stepsGoal?'good':'warn')+'">'+thousands(Math.round(st/100)*100)+' · '+(st>=stepsGoal?'в цели':'ниже цели')+'</span>':'');
+  var ti=trainingItems(weeks,8,minGym);
+  h+=pgCard('reg','Регулярность',str+' '+plural(str,'неделя','недели','недель')+' подряд <span class="muted">· '+cw.n+' из '+(g.gym||3)+'</span>',SportCharts.weekBars({card:true,width:cardW(),h:120,items:ti,max:trainingMax(ti),goal:g.gym||3,goalLabel:'цель',tick:String}));
+  var sp=recPair('sleep',g.sleep||7),tp=recPair('steps',g.steps||8000);
+  h+=pgCard('rec','Сон и шаги · неделя к неделе','',sp.html+tp.html+(sp.part?'<span class="pg-foot">Эта неделя: сон '+hmS(sp.part.avg)+' · '+sp.part.n+' '+plural(sp.part.n,'ночь','ночи','ночей')+' из 4</span>':''));
   h+='<section class="glass pg-links">'+[['history','История тренировок'],['body','Вес и замеры'],['reviews','Итоги недели и разборы'],['program','Программа']].map(function(x){ return '<button type="button" class="td-row" data-act="navigate" data-tab="'+x[0]+'"'+(x[0]==='body'?' data-date="'+todayStr()+'"':'')+'><span class="td-row-t">'+x[1]+'</span><span class="td-row-v"></span><span class="chev" aria-hidden="true">'+uiIcon('right')+'</span></button>'; }).join('')+'</section>';
   return h;
 }
 function sheetRow(label,value,tone,sub){ return '<div class="sh-row"><span>'+label+(sub?'<small>'+sub+'</small>':'')+'</span><b class="'+(tone||'')+'">'+value+'</b></div>'; }
 function statSheet(kind){
-  var p=P(),g=(p.goals||{}).week||{},today=todayStr(),width=Math.min(progressWidth(),420)-8;
+  var p=P(),g=(p.goals||{}).week||{},today=todayStr(),width=sheetW();
   if(kind==='weight'){
-    var c=weightWeek(),m=weightModel(),series=m.series,range=statsRange(),sun=addDays(c.from,6);
-    var zone=c.prevAvg!=null&&c.zone?[{week:1,from:c.from,to:sun,target:c.prevAvg-(p.goals.weight.perWeek||0),low:c.prevAvg+c.zone[0],high:c.prevAvg+c.zone[1]}]:[];
-    var wkMeans=[],byW={}; series.forEach(function(q){ var mo=monday(q[0]); (byW[mo]=byW[mo]||[]).push(q[1]); }); Object.keys(byW).sort().forEach(function(mo){ if(byW[mo].length>=4||mo===monday(today)) wkMeans.push([addDays(mo,3)>today?today:addDays(mo,3),byW[mo].reduce(function(a,b){return a+b;},0)/byW[mo].length]); });
-    var chart=zone.length?SportStats.weightChart({width:width,series:series,weeks:zone,onlyCurrent:true,today:today,range:range,marks:cycleMarks(),trend:wkMeans,forecast:[],selected:S.statsSel}):'';
+    var wd=weightData(),c=wd.c,series=wd.series,wr=S.wRange==='all'?'all':'6';
     var sinceM=SportProgress.build('weights',series,{today:today,period:'all'}).sinceStart,waist=bodySeries('waist').filter(function(x){return x[0]<=today;});
-    var h='<h2>'+(c.shown!=null?esc(signed(c.shown,'кг'))+(c.fallback?' за прошлую неделю':' за неделю')+' <span class="'+(c.state==='inside'?'good':'warn')+'">· '+esc(weightState(c))+'</span>':'Вес · '+c.n+' из 4 замеров')+'</h2>';
-    h+='<div class="st-seg sh-seg" role="group" aria-label="Период">'+[['4w','4 недели'],['3m','3 месяца'],['all','Всё время']].map(function(x){return '<button type="button" data-act="stats-range" data-range="'+x[0]+'" aria-pressed="'+(range===x[0])+'">'+x[1]+'</button>';}).join('')+'</div>';
-    // Tapping the chart picks a day; its weigh-in and that week's average show in one line above the chart.
-    var sel=S.statsSel,sv=sel?bodyGet(sel,'weights'):null,sw=sel?(byW[monday(sel)]||[]):[];
-    h+='<p class="sh-read'+(sel?'':' muted')+'" aria-live="polite">'+(sel?'<b>'+esc(fmtDay(sel))+'</b> · '+(sv!=null?fmtN(sv)+' кг':'замера нет')+(sw.length>=4?' · неделя '+fmtN(Math.round(sw.reduce(function(a,b){return a+b;},0)/sw.length*10)/10):''):'Нажми на точку — покажу день')+'</p>';
-    h+='<div id="stats-weight">'+chart+'</div>';
+    var h='<h2>'+weightHead(c)+'</h2>';
+    h+='<div class="st-seg sh-seg" role="group" aria-label="Период">'+[['6','6 недель'],['all','Всё время']].map(function(x){return '<button type="button" data-act="w-range" data-range="'+x[0]+'" aria-pressed="'+(wr===x[0])+'">'+x[1]+'</button>';}).join('')+'</div>';
+    // Bars answer «in pace?» week by week; the line below shows where the weight goes. Both follow the finger.
+    var chs=wr==='all'?wd.changes:wd.changes.slice(-6);
+    if(chs.length) h+=SportCharts.weightChange({width:width,h:170,items:chs});
+    h+='<h3>Средний вес по неделям</h3>'+SportCharts.weightLine({width:width,h:170,series:series,weeks:wd.weeks,today:today,from:wr==='all'?null:addDays(monday(today),-42),zone:wd.zone,area:true,marks:cycleMarks()});
     if(c.fallback) h+=sheetRow('Эта неделя',c.curN+' из 4 замеров','muted');
     h+=sheetRow(c.fallback?'Средний за прошлую неделю':'Средний за неделю',(c.avg!=null?fmtN(Math.round(c.avg*10)/10)+' кг':'—')+' <small>'+c.n+' из 7</small>');
     if(c.shown!=null) h+=sheetRow('К прошлой неделе',esc(signed(c.shown,'кг')),c.state==='inside'?'good':'warn');
@@ -1372,24 +1441,43 @@ function statSheet(kind){
     if(mus.length) h2+='<h3>Нагрузка за неделю '+tipBtn('Рабочие подходы на мышцу: основная — 1, вспомогательная — ½. Мало — меньше 4, много — больше 20.','Нагрузка')+'</h3><div class="mus">'+mus.map(function(x){ var z=SportMuscles.zone(cur[x.key]).key,t=z==='low'?'мало':z==='high'?'много':'норма'; return '<span class="mus-'+(z==='low'?'low':z==='high'?'high':'ok')+'">'+esc(x.name)+' · '+t+'</span>'; }).join('')+'</div>';
     return h2;
   }
+  if(kind==='skill'){
+    var sk=skillLines(); if(!sk) return '';
+    var h5='<h2>'+esc(sk.cfg.title||'Навык')+'</h2>'+(sk.cfg.goal?'<p class="sh-sub">'+esc(sk.cfg.goal)+'</p>':'');
+    sk.rows.forEach(function(r){ h5+='<h3>'+esc(r.label)+'</h3>'+SportCharts.exLine({width:width,h:120,hist:r.hist,today:today,kg:r.kg,unit:r.unit,goal:r.goal,label:r.label}); });
+    var cps=(sk.cfg.checkpoints||[]).slice().sort(function(a,b){ return a.date<b.date?-1:1; }),next=cps.filter(function(x){ return !x.done&&x.date>=today; })[0];
+    if(cps.length) h5+='<h3>Контрольные точки</h3><div class="cp">'+cps.map(function(x){ return '<div class="cp-p'+(x.done?' done':x===next?' next':x.date<today?' past':'')+'"><b>'+esc(SportCharts.dm(x.date))+'</b><span>'+esc(x.text)+'</span></div>'; }).join('')+'</div>';
+    return h5;
+  }
   if(kind==='reg'){
-    var weeks=trainingWeeks(),str=SportStats.streak(weeks,today,g.gymMin||2),names=['пн','вт','ср','чт','пт','сб','вс'];
-    var h3='<h2>'+str+' '+plural(str,'неделя','недели','недель')+' подряд '+tipBtn('Неделя засчитана с '+(g.gymMin||2)+' тренировок. Пропуск — пауза, счёт не сгорает.','Регулярность')+'</h2><div class="reg-grid"><span></span>'+names.map(function(n){return '<span class="rg-h">'+n+'</span>';}).join('');
+    var weeks=trainingWeeks(),str=SportStats.streak(weeks,today,g.gymMin||2),names=['пн','вт','ср','чт','пт','сб','вс'],ti=trainingItems(weeks,10,g.gymMin||2);
+    var h3='<h2>'+str+' '+plural(str,'неделя','недели','недель')+' подряд '+tipBtn('Неделя засчитана с '+(g.gymMin||2)+' тренировок. Пропуск — пауза, счёт не сгорает.','Регулярность')+'</h2>';
+    h3+=SportCharts.weekBars({width:width,h:160,items:ti,max:trainingMax(ti),goal:g.gym||3,goalLabel:'цель '+(g.gym||3),tick:String,label:'Тренировки по неделям'});
+    h3+='<h3>По дням</h3><div class="reg-grid"><span></span>'+names.map(function(n){return '<span class="rg-h">'+n+'</span>';}).join('');
     weeks.slice(-6).forEach(function(w){ h3+='<span class="rg-h">'+Number(w.from.slice(8))+'</span>'; for(var i=0;i<7;i++){ var d=addDays(w.from,i); h3+='<span class="rg-c '+(w.days[d]||(d>today?'fut':''))+'" title="'+esc(fmtShort(d))+'"></span>'; } });
     h3+='</div><div class="rg-legend"><span><i class="rg-c gym"></i>тренировка</span><span><i class="rg-c run"></i>бег</span></div>';
     var cw=weeks[weeks.length-1]||{n:0,run:0},tot=weeks.reduce(function(s,w){return s+w.n;},0),runs=weeks.reduce(function(s,w){return s+w.run;},0);
     return h3+sheetRow('Эта неделя',cw.n+' из '+(g.gym||3)+' · бег '+cw.run,'good')+sheetRow('Всего',tot+' '+plural(tot,'тренировка','тренировки','тренировок')+' · '+runs+' '+plural(runs,'пробежка','пробежки','пробежек'));
   }
   if(kind==='rec'){
-    var kd=S.statsDaily||'sleep',sl=sleepWeek(),st=stepsWeek(),days=[],sg=g.sleep||7,stg=g.steps||8000;
-    for(var j=13;j>=0;j--){ var dd=addDays(today,-j); if(kd==='steps'&&dd===today) continue; days.push([dd,bodyGet(dd,kd)]); }
-    var h4='<h2>'+(kd==='sleep'?(sl.avg!=null?(sl.fallback?'Сон за прошлую неделю ':'Сон ')+hm(sl.avg)+' <span class="'+(sl.avg>=sg?'good':'warn')+'">· '+(sl.avg>=sg?'в цели':'ниже цели '+sg+' ч')+'</span>':'Сон'):(st!=null?thousands(Math.round(st/100)*100)+' шагов <span class="'+(st>=stg?'good':'warn')+'">· '+(st>=stg?'в цели':'ниже цели')+'</span>':'Шаги'))+'</h2>';
+    var kd=S.statsDaily||'sleep',rk=S.recRange==='13'?13:6,rd=recData(kd),pk=rd.pick,goal=kd==='sleep'?(g.sleep||7):(g.steps||8000),cur=monday(today);
+    var fmt=kd==='sleep'?hm:function(v){ return thousands(Math.round(v/100)*100); },tone=function(v){ return v>=goal?'good':kd==='sleep'&&v<6?'warn':'mut'; };
+    var h4='<h2>'+recHead(kd,pk.week?pk.week.avg:null,goal)+'</h2>';
     h4+='<div class="st-seg sh-seg" role="group" aria-label="Показатель">'+[['sleep','Сон'],['steps','Шаги']].map(function(x){return '<button type="button" data-act="stats-daily" data-kind="'+x[0]+'" aria-pressed="'+(kd===x[0])+'">'+x[1]+'</button>';}).join('')+'</div>';
-    var rs=S.recSel&&days.some(function(x){return x[0]===S.recSel;})?S.recSel:null,rv=rs?bodyGet(rs,kd):null;
-    h4+='<p class="sh-read'+(rs?'':' muted')+'" aria-live="polite">'+(rs?'<b>'+esc(fmtDay(rs))+'</b> · '+(rv==null?'нет записи':kd==='sleep'?hm(rv):thousands(rv)+' шагов'):'Нажми на столбик — покажу день')+'</p>';
-    h4+=days.some(function(x){return x[1]!=null;})?'<div data-bars="'+days.map(function(x){return x[0];}).join(',')+'">'+SportStats.barChart(kd==='steps'?{width:width,data:days,goal:stg,ticks:[0,10000,20000],tickLabel:function(v){return v/1000+'k';},valueLabel:thousands,label:'Шаги за 13 дней'}:{width:width,data:days,goal:sg,ticks:[0,sg],tickLabel:function(v){return v+' ч';},valueLabel:function(v){return fmtN(Math.round(v*10)/10)+' ч';},label:'Сон за 14 ночей'})+'</div>':'<p class="muted small">За 14 дней записей нет.</p>';
-    if(kd==='sleep') h4+=(sl.fallback?sheetRow('Эта неделя','ночей пока нет','muted'):'')+sheetRow(sl.fallback?'Среднее за прошлую неделю':'Среднее за неделю',sl.avg!=null?hm(sl.avg):'—',sl.avg!=null&&sl.avg>=sg?'good':'warn')+(sl.prev!=null?sheetRow('Прошлая неделя',hm(sl.prev)):'')+'<div class="sh-row"><span>Ночей меньше 6 ч '+tipBtn('Ночь меньше 6 часов — вместо зала прогулка.','Короткий сон')+'</span><b>'+days.filter(function(x){return x[1]!=null&&x[1]<6&&x[0]>=monday(today);}).length+'</b></div>';
-    else h4+=sheetRow('Среднее за неделю',st!=null?thousands(Math.round(st/100)*100):'—',st!=null&&st>=stg?'good':'warn')+sheetRow('Цель',thousands(stg));
+    h4+='<div class="st-seg sh-seg" role="group" aria-label="Период">'+[['6','6 недель'],['13','3 месяца']].map(function(x){return '<button type="button" data-act="rec-range" data-range="'+x[0]+'" aria-pressed="'+(String(rk)===x[0])+'">'+x[1]+'</button>';}).join('')+'</div>';
+    // Weekly averages; a week with fewer than four entries is drawn faint and says so in the readout.
+    var byR={},items=[],mons=[]; rd.weeks.forEach(function(w){ byR[w.from]=w; });
+    for(var j=rk-1;j>=0;j--){ var mon=addDays(cur,-7*j),w=byR[mon],full=w&&w.n>=4; mons.push(mon);
+      items.push({lab:mon===cur?'эта':SportCharts.dm(mon),top:w&&full?(kd==='sleep'?hmS(w.avg):Math.round(w.avg/1000)+'к'):'',parts:[{v:w?w.avg:0,cls:full?tone(w.avg):'mut soft'}],
+        read:SportCharts.span(mon)+(w?' · <b>'+fmt(w.avg)+(kd==='steps'?' шагов':'')+'</b>'+(full?'':' · '+w.n+' из 4'):' · нет данных')}); }
+    var top=Math.max.apply(null,items.map(function(b){ return b.parts[0].v; }));
+    h4+=rd.weeks.length?SportCharts.weekBars({width:width,h:170,items:items,max:kd==='sleep'?Math.max(8,top*1.1):Math.max(goal*1.4,top*1.1),goal:goal,def:pk.week?mons.indexOf(pk.week.from):null,labelEvery:rk>8?2:1,
+      tick:kd==='sleep'?function(v){ return v+' ч'; }:function(v){ return v?Math.round(v/1000)+'к':'0'; },label:kd==='sleep'?'Сон по неделям':'Шаги по неделям'}):'<p class="muted small">Записей пока нет.</p>';
+    if(pk.week) h4+=sheetRow(SportCharts.span(pk.week.from),fmt(pk.week.avg),tone(pk.week.avg)==='mut'?'':tone(pk.week.avg));
+    if(pk.prev) h4+=sheetRow(SportCharts.span(pk.prev.from),fmt(pk.prev.avg));
+    if(pk.part) h4+=sheetRow('Эта неделя · '+pk.part.n+' из 4',fmt(pk.part.avg),'muted');
+    if(kd==='sleep') h4+='<div class="sh-row"><span>Ночей меньше 6 ч '+tipBtn('Ночь меньше 6 часов — вместо зала прогулка.','Короткий сон')+'</span><b>'+rd.series.filter(function(x){return x[1]<6&&x[0]>=cur;}).length+'</b></div>';
+    else h4+=sheetRow('Цель',thousands(goal));
     return h4+'<button type="button" class="sh-link" data-act="metric-open" data-metric="'+kd+'"><span>'+(kd==='sleep'?'Сон по дням':'Шаги по дням')+'<small>все записи и график за любой период</small></span>'+uiIcon('right')+'</button>';
   }
   return '';
@@ -1519,7 +1607,7 @@ function renderHealth(){
 /* ---------- render: settings ---------- */
 function renderSettings(){
   var c=Store.cfg,n=pendingCount();
-  var h='<div class="ses-head"><h2>Настройки</h2><span>Стекло · версия 21</span></div>';
+  var h='<div class="ses-head"><h2>Настройки</h2><span>Стекло · версия 22</span></div>';
   h+='<div class="panel"><h3>Apple Health</h3><p class="small muted mt8">Импорт сна и шагов из «Здоровья» через команду на iPhone. Ручные значения сохраняют приоритет.</p><div class="row mt8"><button class="btn" type="button" data-act="health-open">Импортировать сон и шаги</button><a class="text-button" href="health-setup.html" target="_blank" rel="noopener noreferrer">Инструкция</a></div></div>';
   h+='<div class="panel"><h3>Копия данных</h3><p class="small muted mt8">Все записи, включая ожидающие синхронизации. Токен доступа в файл не включается.</p><div class="row mt8"><button type="button" class="btn" data-act="download-backup">Скачать копию данных</button><button type="button" class="btn-ghost" data-act="download-upgrade-backup">Копия до обновления</button></div><p class="small muted mt8" id="backup-msg">'+esc(backupError)+'</p></div>';
   if(Store.state==='error'&&Store.err) h+='<div class="banner">'+esc(Store.err)+'</div>';
@@ -1580,6 +1668,7 @@ function renderReviews(){
   return h;
 }
 function render(){
+  if(window.SportCharts) SportCharts.reset();
   renderHeader(); paintTabs(); paintSync(); document.body.classList.remove('sheet-open');
   if(S.tab==='settings'){ view.innerHTML=renderSettings(); return; }
   if(S.tab==='health'){ view.innerHTML=renderHealth(); return; }
@@ -1621,27 +1710,42 @@ tabsEl.addEventListener('click',function(e){
   navigate(b.dataset.tab);
 });
 gearEl.addEventListener('click',function(){ if(S.tab==='settings') navigate(S.returnTab); else {S.returnTab=S.tab; navigate('settings');} });
+/* Charts follow the finger: touching a chart shows the nearest day or week above it, sliding moves it.
+   CSS touch-action:pan-y keeps vertical scrolling; a sideways slide stays with the chart. The chart element is
+   never replaced mid-gesture (that would drop the touch), so only the readout line and the guide move. */
+var scrub=null;
+function scrubWeek(svg,clientX){
+  var id=svg.getAttribute('data-scrub'),r=SportCharts.read[id]; if(!r||!r.x.length) return;
+  var b=svg.getBoundingClientRect(),vx=(clientX-b.left)*svg.viewBox.baseVal.width/b.width,i=0;
+  for(var k=1;k<r.x.length;k++) if(Math.abs(r.x[k]-vx)<Math.abs(r.x[i]-vx)) i=k;
+  var ro=document.getElementById('ro-'+id),sl=svg.querySelector('.sel');
+  if(ro) ro.innerHTML=r.t[i];
+  if(sl){ sl.setAttribute('x1',r.x[i]); sl.setAttribute('x2',r.x[i]); sl.classList.add('on'); }
+}
+// Day pages (one metric, one exercise): the details under the chart follow the finger, the chart redraws on release.
+function scrubProgress(chart,clientX){
+  if(S.tab!=='progress'&&S.tab!=='history') return;
+  var box=chart.getBoundingClientRect(),vw=chart.viewBox.baseVal.width,x=(clientX-box.left)*vw/box.width,left=Number(chart.dataset.plotLeft),right=Number(chart.dataset.plotRight),model=S.tab==='progress'?progressModel():strengthModel().model;
+  if(!model.points.length) return;
+  var ratio=Math.max(0,Math.min(1,(x-left)/(right-left))),bar=model.kind==='steps'||model.kind==='sleep',index=bar?Math.min(model.points.length-1,Math.floor(ratio*model.points.length)):Math.round(ratio*(model.points.length-1)),date=model.points[index].date;
+  var g=chart.querySelector('.progress-selected-guide'),gx=String(Math.round(Math.max(left,Math.min(right,x))*10)/10);
+  if(!g){ g=document.createElementNS('http://www.w3.org/2000/svg','line'); g.setAttribute('class','progress-selected-guide'); g.setAttribute('y1','0'); g.setAttribute('y2',String(chart.viewBox.baseVal.height)); chart.insertBefore(g,chart.firstChild); }
+  g.setAttribute('x1',gx); g.setAttribute('x2',gx);
+  if(S.tab==='progress'){ if(S.progress.selected===date) return; S.progress.selected=date; var d1=document.getElementById('progress-detail'); if(d1) d1.outerHTML=progressDetails(model); }
+  else { if(S.strengthSelected===date) return; S.strengthSelected=date; var d2=document.getElementById('progress-detail'); if(d2) d2.outerHTML=strengthDetails(strengthModel()); }
+}
+function scrubAt(x){ if(!view.contains(scrub.el)){ scrub=null; return; } if(scrub.el.id==='progress-chart') scrubProgress(scrub.el,x); else scrubWeek(scrub.el,x); }
+view.addEventListener('pointerdown',function(e){
+  if(!e.isPrimary||e.button>0) return;
+  var el=e.target.closest&&e.target.closest('svg[data-scrub],#progress-chart'); if(!el) return;
+  scrub={el:el,id:e.pointerId}; try{ el.setPointerCapture(e.pointerId); }catch(err){}
+  scrubAt(e.clientX);
+});
+view.addEventListener('pointermove',function(e){ if(scrub&&e.pointerId===scrub.id) scrubAt(e.clientX); });
+function scrubEnd(e){ if(!scrub||e.pointerId!==scrub.id) return; var el=scrub.el; scrub=null; if(el.id==='progress-chart') redrawProgress(); }
+view.addEventListener('pointerup',scrubEnd);
+view.addEventListener('pointercancel',scrubEnd);
 view.addEventListener('click',function(e){
-  // Sleep and steps bars: the tapped column picks a day (bar layout: 38 px axis on the left, 6 px on the right).
-  var bars=e.target.closest&&e.target.closest('[data-bars]');
-  if(bars&&S.tab==='stats'){
-    var bs=bars.querySelector('svg'),bb=bs.getBoundingClientRect(),bw=bs.viewBox.baseVal.width,bx=(e.clientX-bb.left)*bw/bb.width,ds=bars.dataset.bars.split(','),bi=Math.floor((bx-38)/((bw-44)/ds.length));
-    if(bi>=0&&bi<ds.length){ var shb=view.querySelector('.sh'),tb=shb?shb.scrollTop:0; S.recSel=S.recSel===ds[bi]?null:ds[bi]; render(); shb=view.querySelector('.sh'); if(shb) shb.scrollTop=tb; }
-    return;
-  }
-  var wc=e.target.closest&&e.target.closest('svg[data-chart="weight"]');
-  if(wc&&S.tab==='stats'){
-    var wb=wc.getBoundingClientRect(),vw=wc.viewBox.baseVal.width,px=(e.clientX-wb.left)*vw/wb.width,a=+wc.dataset.x0,z=+wc.dataset.x1,l=+wc.dataset.l,r=+wc.dataset.r;
-    var day=a+(px-l)/(vw-l-r)*(z-a),best=null;
-    bodySeries('weights').forEach(function(q){ var dn=SportStats.dayNum(q[0]); if(dn>=a&&dn<=z&&q[0]<=todayStr()&&(!best||Math.abs(dn-day)<Math.abs(SportStats.dayNum(best)-day))) best=q[0]; });
-    if(best){ var sh=view.querySelector('.sh'),top=sh?sh.scrollTop:0; S.statsSel=S.statsSel===best?null:best; render(); sh=view.querySelector('.sh'); if(sh) sh.scrollTop=top; }
-    return;
-  }
-  var chart=e.target.closest&&e.target.closest('#progress-chart');
-  if(chart&&(S.tab==='progress'||S.tab==='history')){
-    var box=chart.getBoundingClientRect(),x=(e.clientX-box.left)*chart.viewBox.baseVal.width/box.width,left=Number(chart.dataset.plotLeft),right=Number(chart.dataset.plotRight),model=S.tab==='progress'?progressModel():strengthModel().model;
-    if(x>=left&&x<=right&&model.points.length){var ratio=Math.max(0,Math.min(1,(x-left)/(right-left))),bar=model.kind==='steps'||model.kind==='sleep',index=bar?Math.min(model.points.length-1,Math.floor(ratio*model.points.length)):Math.round(ratio*(model.points.length-1));selectProgressPoint(model.points[index].date);}return;
-  }
   var b=e.target.closest('[data-act]'); if(!b||b.disabled) return;
   var act=b.dataset.act;
   if(act==='tip'){ S.tip={title:b.dataset.title,text:b.dataset.tip}; S.tipAnim=true; render(); return; }
@@ -1704,6 +1808,8 @@ view.addEventListener('click',function(e){
   else if(act==='stats-vol'){S.statsVol=b.dataset.mode;render();}
   else if(act==='stats-volweek'){S.statsVolWeek=Math.min(0,(S.statsVolWeek||0)+Number(b.dataset.d));render();}
   else if(act==='stats-daily'){S.statsDaily=b.dataset.kind;render();}
+  else if(act==='w-range'){S.wRange=b.dataset.range;render();}
+  else if(act==='rec-range'){S.recRange=b.dataset.range;render();}
   else if(act==='exercise-history'){ S.exSel=b.dataset.ex; S.strengthSelected=null; navigate('history'); }
   else if(act==='download-backup'||act==='download-upgrade-backup') downloadBackup(act==='download-upgrade-backup');
   else if(act==='health-open') navigate('health');
@@ -1844,10 +1950,11 @@ view.addEventListener('touchend',function(){
   s.li.classList.remove('dragging'); s.li.classList.toggle('swiped',open); if(inn) inn.style.transform=open?'translateX(-80px)':'';
 });
 view.addEventListener('click',function(e){ if(!(e.target.closest&&e.target.closest('.ex-del'))) closeSwipes(); },true);
-var swipeY=null;
-view.addEventListener('touchstart',function(e){ var sh=e.target.closest&&e.target.closest('.sh'); swipeY=sh&&sh.scrollTop<=0?e.touches[0].clientY:null; },{passive:true});
+var swipeY=null,swipeX=0;
+view.addEventListener('touchstart',function(e){ var sh=e.target.closest&&e.target.closest('.sh'); swipeY=sh&&sh.scrollTop<=0?e.touches[0].clientY:null; swipeX=e.touches[0].clientX; },{passive:true});
 view.addEventListener('touchend',function(e){
-  if(swipeY==null) return; var dy=e.changedTouches[0].clientY-swipeY; swipeY=null; if(dy<70) return;
+  // A sideways slide along a chart is not a pull-down, even if the finger drifts.
+  if(swipeY==null) return; var dy=e.changedTouches[0].clientY-swipeY,dx=Math.abs(e.changedTouches[0].clientX-swipeX); swipeY=null; if(dy<70||dx>dy) return;
   if(S.tip) S.tip=null; else if(S.calendarMonth) S.calendarMonth=null; else if(S.sheet) S.sheet=null; else if(S.swapOpen) S.swapOpen=null; else if(S.addEx) S.addEx=false; else return;
   render();
 });

@@ -1,6 +1,6 @@
 // Offline shell for the journal. GitHub API calls are never cached.
-var CACHE='sport-journal-v21';
-var SHELL=['./','index.html','app.css?v=21','progress.css?v=21','health.js?v=21','progress.js?v=21','progress-view.js?v=21','stats.js?v=21','muscles.js?v=21','reviews.js?v=21','reviews.css?v=21','glass.css?v=21','app.js?v=21','health-setup.html','health-setup.css?v=8','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
+var CACHE='sport-journal-v22';
+var SHELL=['./','index.html','app.css?v=22','progress.css?v=22','health.js?v=22','progress.js?v=22','progress-view.js?v=22','stats.js?v=22','weekcharts.js?v=22','muscles.js?v=22','reviews.js?v=22','reviews.css?v=22','glass.css?v=22','app.js?v=22','health-setup.html','health-setup.css?v=8','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); }).then(function(){ return self.skipWaiting(); }));

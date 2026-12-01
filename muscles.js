@@ -71,8 +71,8 @@
     leg_curl:{m:{hamstrings:1},eq:'machine'}, ball_leg_curl:{m:{hamstrings:1},eq:'bodyweight'},
     calf_raise:{m:{calves:1},eq:'machine'}, seated_calf:{m:{calves:1},eq:'machine'}, legpress_calf:{m:{calves:1},eq:'machine'},
     // Calisthenics: skills and their ladders. Static holds count as sets for the muscles that hold the position.
-    hs_wall:{m:HANDSTAND,eq:'bodyweight'}, wall_plank:{m:HANDSTAND,eq:'bodyweight'},
-    pike_pushup:{m:PRESS_OVERHEAD,eq:'bodyweight'}, pike_pushup_elevated:{m:PRESS_OVERHEAD,eq:'bodyweight'}, hspu_negative:{m:PRESS_OVERHEAD,eq:'bodyweight'},
+    hs_wall:{m:HANDSTAND,eq:'bodyweight'}, wall_plank:{m:HANDSTAND,eq:'bodyweight'}, hs_balance:{m:HANDSTAND,eq:'bodyweight'},
+    pike_pushup:{m:PRESS_OVERHEAD,eq:'bodyweight'}, pike_pushup_elevated:{m:PRESS_OVERHEAD,eq:'bodyweight'}, pike_pushup_deficit:{m:PRESS_OVERHEAD,eq:'bodyweight'}, hspu_negative:{m:PRESS_OVERHEAD,eq:'bodyweight'},
     l_pullup:{m:{lats:1,upper_back:0.5,biceps:0.5,abs:0.5},eq:'bodyweight'}, archer_pullup:{m:PULL_VERTICAL,eq:'bodyweight'}, chinup:{m:{lats:1,biceps:1,upper_back:0.5},eq:'bodyweight'},
     explosive_pullup:{m:PULL_VERTICAL,eq:'bodyweight'}, muscleup_negative:{m:{lats:1,triceps:0.5,chest:0.5},eq:'bodyweight'}, scap_pullup:{m:{upper_back:1},eq:'bodyweight'},
     dips_negative:{m:DIP,eq:'bodyweight'}, dips_slow:{m:DIP,eq:'bodyweight'},

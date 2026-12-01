@@ -9,6 +9,7 @@ PWA без сборки и зависимостей: открывается с �
 | `app.js` (~1600 строк) | Всё приложение: хранилище, синхронизация, отрисовка вкладок, события. Читай нужный раздел, а не файл целиком (см. ниже) |
 | `stats.js` | Чистые расчёты и SVG «Прогресса»: адаптивные недели веса, тренд, темп, прогноз, 1ПМ, рабочие подходы, подходы на мышцу, логарифмическая кривая, графики. Без DOM — покрыт `tests/stats-unit.cjs` |
 | `muscles.js` | Каталог упражнение → мышцы (1 / ½) и инвентарь, правила по названию, грифы и раскладка блинов, зоны объёма 4/10/20 |
+| `weekcharts.js` | Графики «Прогресса» v22 «Неделя к неделе» (`SportCharts`): линия веса со средним по неделям, столбики изменения веса, недельные столбики (тренировки, сон, шаги), упражнение по тренировкам. Без DOM; точки для жеста пальцем — в `SportCharts.read`, сбрасывается в начале `render()` |
 | `progress.js`, `progress-view.js` | Модель и график страниц отдельной метрики (вес, сон, шаги, замеры, упражнение) |
 | `health.js` | Разбор импорта Apple Health (`SPORT_HEALTH_V1`) |
 | `reviews.js`, `reviews.css` | Приватные Markdown-разборы: допустимые пути, безопасное отображение, список и оформление |
@@ -27,9 +28,9 @@ PWA без сборки и зависимостей: открывается с �
 | data edits | `getW`, `bodyGet/bodySet`, `bodySeries`, `foodDay` |
 | render: today | `sessionBlock` (подходы, цель, гриф), `targetFor` (двойная прогрессия), `finishSummary`, таймер `startRest/runRest` |
 | render: food | `renderFood`, `foodTotals` |
-| render: progress tab | `renderStats` (4 карточки), `statSheet(kind)` (детали в шторке), `weightWeek`, `trainingWeeks`, `readySlots`, `skillRows`; старые `weightCard`/`strengthSection`/`volumeSection` пока не удалены |
+| render: progress tab | `renderStats` (5 карточек: вес, навык из `goals.skill`, сила, регулярность, сон и шаги), `statSheet(kind)` (детали в шторке: `weight`, `skill`, `strength`, `reg`, `rec`), `weightData`, `skillLines`, `recData`, `weightWeek`, `trainingWeeks`, `readySlots`; старые `weightCard`/`strengthSection`/`volumeSection`/`weeksDots` пока не удалены |
 | sheets (после render: header) | `renderSheets`, `sheetWrap`, `tipBtn` — шторки внутри `#view`, кнопки через общий `data-act`: `tip`, `sheet-open/close`, `swap-open/close`, `calendar-*` |
-| render: root / events | `render()`, `paintMeters`, `paintStagger`, один обработчик кликов по `data-act` |
+| render: root / events | `render()`, `paintMeters`, `paintStagger`, один обработчик кликов по `data-act`; жест пальцем по графикам — `pointerdown/move/up` (`scrubWeek` для `svg[data-scrub]`, `scrubProgress` для `#progress-chart`), график во время жеста не перерисовывается |
 | render: reviews | `renderReviews`, `review-open`, `review-list`; тексты только читаются из `Store.files` |
 
 ## Правила кода
